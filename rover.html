@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Edith Rover â€” ESP8266 Dashboard</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    :root { --bg:#0f172a; --card:#111827; --muted:#9ca3af; --accent:#38bdf8; --text:#e5e7eb; }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial,sans-serif;background:linear-gradient(180deg,#0b1220,#0f172a 20%,#0f172a);color:var(--text)}
+    header{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:18px 22px;border-bottom:1px solid #1f2937;position:sticky;top:0;background:rgba(15,23,42,.85);backdrop-filter:blur(8px);}
+    h1{font-size: clamp(18px, 2.5vw, 26px);margin:0;font-weight:700;letter-spacing:.3px}
+    .chip{font-size:12px;color:#93c5fd;background:#0b3e56;border:1px solid #1e90bb;padding:4px 8px;border-radius:999px}
+    .wrap{max-width:1100px;margin:0 auto;padding:18px}
+    .toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+    button{appearance:none;border:0;border-radius:14px;padding:10px 14px;font-weight:600;cursor:pointer;transition:.2s;background:#0ea5e9;color:white}
+    button.secondary{background:#1f2937}
+    button.ghost{background:transparent;border:1px solid #334155}
+    .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+    @media (max-width:1000px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
+    @media (max-width:560px){.grid{grid-template-columns:1fr}}
+    .card{background:linear-gradient(180deg,#0b1220,#0e1729);border:1px solid #1f2937;border-radius:18px;padding:14px;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+    .card h3{margin:0 0 6px 0;font-size:14px;color:#a5b4fc;font-weight:600}
+    .big{font-size: clamp(22px, 4vw, 38px);font-weight:700;letter-spacing:.3px}
+    .unit{font-size:12px;color:var(--muted);margin-left:6px}
+    .row{display:flex;align-items:center;gap:8px}
+    .status{font-size:12px;color:var(--muted)}
+    .kpi{display:flex;align-items:flex-end;gap:6px}
+    .charts{display:grid;grid-template-columns:1fr;gap:14px;margin-top:16px}
+    canvas{background:#0a1220;border:1px solid #1f2937;border-radius:12px;padding:8px}
+    footer{padding:20px;color:#94a3b8;text-align:center}
+    .log{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;background:#0a1220;border:1px solid #1f2937;border-radius:12px;padding:10px;height:160px;overflow:auto}
+    .badge{border:1px solid #334155;color:#a3a3a3;border-radius:999px;padding:2px 8px;font-size:11px}
+    .ok{color:#22c55e}
+    .warn{color:#f59e0b}
+    .err{color:#ef4444}
+    .hidden{display:none}
+    input[type="text"]{padding:8px;border-radius:10px;border:1px solid #334155;background:#071023;color:var(--text)}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="row">
+      <h1>Edith Rover â€” Live Sensor Dashboard</h1>
+      <span class="chip">ESP8266 â€¢ DHT11 â€¢ MQ-2 â€¢ MQ-7 â€¢ MQ-135</span>
+    </div>
+
+    <div class="toolbar">
+      <input id="espIp" type="text" size="20" value="http://ESP_IP_HERE" />
+      <button id="useBtn">Use</button>
+      <button id="simulateBtn" class="secondary">ðŸ§ª Demo Data</button>
+      <button id="uploadBtn" class="ghost">ðŸ“„ Upload Log</button>
+      <input id="fileInput" class="hidden" type="file" accept=".jsonl,.txt,.csv" />
+      <button id="pasteBtn" class="ghost">ðŸ“‹ Paste Data</button>
+      <span class="status" id="status">Idle</span>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <div class="grid" style="margin-top:12px">
+      <div class="card">
+        <h3>Temperature</h3>
+        <div class="kpi"><span class="big" id="temp">--</span><span class="unit">Â°C</span></div>
+        <div class="status" id="heatIndex">Heat index: --</div>
+      </div>
+
+      <div class="card">
+        <h3>Humidity</h3>
+        <div class="kpi"><span class="big" id="hum">--</span><span class="unit">%</span></div>
+        <div class="status">Comfort: <span id="comfort">--</span></div>
+      </div>
+
+      <div class="card">
+        <h3>MQ-2 (Smoke/LPG)</h3>
+        <div class="kpi"><span class="big" id="mq2">--</span><span class="unit" id="mq2Unit">â€”</span></div>
+        <div class="status">Status: <span class="badge" id="mq2State">--</span></div>
+      </div>
+
+      <div class="card">
+        <h3>MQ-7 (CO)</h3>
+        <div class="kpi"><span class="big" id="mq7">--</span><span class="unit" id="mq7Unit">â€”</span></div>
+        <div class="status">Status: <span class="badge" id="mq7State">--</span></div>
+      </div>
+
+      <div class="card">
+        <h3>MQ-135 (Air Quality)</h3>
+        <div class="kpi"><span class="big" id="mq135">--</span><span class="unit" id="mq135Unit">â€”</span></div>
+        <div class="status">Status: <span class="badge" id="mq135State">--</span></div>
+      </div>
+
+      <div class="card">
+        <h3>Connection</h3>
+        <div class="status" id="connInfo">Not connected</div>
+        <div class="status">Last update: <span id="lastTs">â€“</span></div>
+      </div>
+
+      <div class="card" style="grid-column: span 2">
+        <h3>Live Log</h3>
+        <div class="log" id="log"></div>
+      </div>
+    </div>
+
+    <div class="charts">
+      <canvas id="chartTemp" height="120"></canvas>
+      <canvas id="chartGas" height="120"></canvas>
+    </div>
+
+    <details class="card" style="margin-top:14px">
+      <summary>Notes</summary>
+      <div style="padding-top:8px;font-size:13px;color:var(--muted)">
+        This dashboard expects your ESP8266 to serve JSON at <code>http://&lt;ip&gt;/api/readings</code>. The firmware I provided replies with fields:
+        <code>temperature_c</code>, <code>humidity_pct</code>, <code>mq2</code>, <code>mq7</code>, <code>mq135</code>.
+      </div>
+    </details>
+
+    <footer>
+      Save this file and open it in your browser. Replace <code>http://ESP_IP_HERE</code> with your ESP's IP (e.g. <code>http://192.168.1.45</code>) and click <strong>Use</strong>.
+    </footer>
+  </div>
+
+<script>
+/* ====== Config & state ====== */
+let base = document.getElementById('espIp').value;
+const statusEl = document.getElementById('status');
+const connInfo = document.getElementById('connInfo');
+const logEl = document.getElementById('log');
+const lastTs = document.getElementById('lastTs');
+let pollTimer = null;
+let useDemo = false;
+
+/* ====== UI refs ====== */
+const ui = {
+  temp: document.getElementById('temp'), hum: document.getElementById('hum'),
+  mq2: document.getElementById('mq2'), mq7: document.getElementById('mq7'), mq135: document.getElementById('mq135'),
+  mq2State: document.getElementById('mq2State'), mq7State: document.getElementById('mq7State'), mq135State: document.getElementById('mq135State'),
+  mq2Unit: document.getElementById('mq2Unit'), mq7Unit: document.getElementById('mq7Unit'), mq135Unit: document.getElementById('mq135Unit'),
+  heatIndex: document.getElementById('heatIndex'), comfort: document.getElementById('comfort')
+};
+
+/* ====== Charts setup ====== */
+const tempChart = new Chart(document.getElementById('chartTemp'), {
+  type: 'line',
+  data: { labels: [], datasets: [
+    { label: 'Temperature (Â°C)', data: [], tension:.25, fill:false },
+    { label: 'Humidity (%)', data: [], tension:.25, yAxisID:'y1', fill:false }
+  ]},
+  options: {
+    responsive:true, animation:false,
+    interaction:{mode:'index',intersect:false},
+    scales: { y: { beginAtZero:false }, y1:{ position:'right', beginAtZero:true, grid:{display:false} } }
+  }
+});
+
+const gasChart = new Chart(document.getElementById('chartGas'), {
+  type: 'line',
+  data: { labels: [], datasets: [
+    { label: 'MQ-2', data: [], tension:.25, fill:false },
+    { label: 'MQ-7', data: [], tension:.25, fill:false },
+    { label: 'MQ-135', data: [], tension:.25, fill:false }
+  ]},
+  options: { responsive:true, animation:false, interaction:{mode:'index',intersect:false}, scales:{ y:{ beginAtZero:true } } }
+});
+
+function pushCharts(ts, pkt){
+  const t = new Date(ts).toLocaleTimeString();
+  const maxPts = 60;
+  tempChart.data.labels.push(t);
+  tempChart.data.datasets[0].data.push(pkt.temperature_c);
+  tempChart.data.datasets[1].data.push(pkt.humidity_pct);
+  gasChart.data.labels.push(t);
+  gasChart.data.datasets[0].data.push(pkt.mq2);
+  gasChart.data.datasets[1].data.push(pkt.mq7);
+  gasChart.data.datasets[2].data.push(pkt.mq135);
+
+  for (const c of [tempChart, gasChart]){
+    while (c.data.labels.length > maxPts){
+      c.data.labels.shift();
+      c.data.datasets.forEach(d => d.data.shift());
+    }
+    c.update('none');
+  }
+}
+
+/* ====== Helpers ====== */
+function appendLog(s){ const atBottom = Math.abs(logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight) < 4; logEl.textContent += s + '\n'; if (atBottom) logEl.scrollTop = logEl.scrollHeight; }
+function comfortLevel(temp, hum){
+  if (temp < 20 && hum < 30) return 'Dry/Cool';
+  if (temp > 32 && hum > 60) return 'Hot & Humid';
+  if (hum > 70) return 'Humid';
+  if (hum < 30) return 'Dry';
+  return 'Comfortable';
+}
+function assessGasNumeric(adc){
+  if (adc > 800) return 'Danger';
+  if (adc > 600) return 'High';
+  if (adc > 400) return 'Elevated';
+  return 'Normal';
+}
+function setBadge(el, text, tone){
+  el.textContent = text;
+  el.className = 'badge ' + (tone||'');
+}
+
+/* ====== Render packet ====== */
+function renderPacket(pkt){
+  // The ESP sketch returns temperature_c and humidity_pct, and mqX fields.
+  // Fallback name variants handled too.
+  const t = (pkt.temperature_c ?? pkt.temperature ?? pkt.tempC ?? null);
+  const h = (pkt.humidity_pct ?? pkt.humidity ?? pkt.hum ?? null);
+  const m2 = (pkt.mq2 ?? pkt.mq2_val ?? pkt.mq2_value ?? null);
+  const m7 = (pkt.mq7 ?? pkt.mq7_val ?? pkt.mq7_value ?? null);
+  const m135 = (pkt.mq135 ?? pkt.mq135_val ?? pkt.mq135_value ?? null);
+
+  if (t != null) ui.temp.textContent = Number(t).toFixed(1); else ui.temp.textContent = '--';
+  if (h != null) ui.hum.textContent = Number(h).toFixed(0); else ui.hum.textContent = '--';
+
+  // Display raw values
+  ui.mq2.textContent = (m2 != null ? String(m2) : '--');
+  ui.mq7.textContent = (m7 != null ? String(m7) : '--');
+  ui.mq135.textContent = (m135 != null ? String(m135) : '--');
+
+  // Interpret sensor: if numeric value is 0 or 1 -> treat as digital (0 safe, 1 alert)
+  function interpret(v, badgeEl, unitEl){
+    if (v === null || v === undefined) { setBadge(badgeEl, '--'); unitEl.textContent = 'â€”'; return null; }
+    const num = Number(v);
+    if (Number.isFinite(num) && (num === 0 || num === 1)){
+      // digital
+      unitEl.textContent = 'DIG';
+      if (num === 1) { setBadge(badgeEl, 'ALERT', 'err'); return {mode:'digital', alert:true}; }
+      else { setBadge(badgeEl, 'SAFE', 'ok'); return {mode:'digital', alert:false}; }
+    } else if (Number.isFinite(num)){
+      unitEl.textContent = 'ADC';
+      const level = assessGasNumeric(num);
+      const tone = (level === 'Danger' || level === 'High') ? 'warn' : 'ok';
+      setBadge(badgeEl, level, tone);
+      return {mode:'numeric', level, value:num};
+    } else {
+      setBadge(badgeEl, '--'); unitEl.textContent = 'â€”'; return null;
+    }
+  }
+
+  const p = { temperature_c: Number(t), humidity_pct: Number(h), mq2: Number(m2), mq7: Number(m7), mq135: Number(m135) };
+  interpret(m2, ui.mq2State, ui.mq2Unit);
+  interpret(m7, ui.mq7State, ui.mq7Unit);
+  interpret(m135, ui.mq135State, ui.mq135Unit);
+
+  const hi = heatIndexC(p.temperature_c, p.humidity_pct);
+  ui.heatIndex.textContent = `Heat index: ${isFinite(hi) ? hi.toFixed(1) : '--'} Â°C`;
+  ui.comfort.textContent = comfortLevel(p.temperature_c, p.humidity_pct);
+
+  // Push charts (ensure numbers used; if NaN, use 0 so chart doesn't explode)
+  pushCharts(Date.now(), {
+    temperature_c: Number.isFinite(p.temperature_c) ? p.temperature_c : NaN,
+    humidity_pct: Number.isFinite(p.humidity_pct) ? p.humidity_pct : NaN,
+    mq2: Number.isFinite(p.mq2) ? p.mq2 : 0,
+    mq7: Number.isFinite(p.mq7) ? p.mq7 : 0,
+    mq135: Number.isFinite(p.mq135) ? p.mq135 : 0
+  });
+
+  lastTs.textContent = new Date().toLocaleTimeString();
+}
+
+/* ====== Heat index helper (approx) ====== */
+function heatIndexC(T, RH){
+  if (!Number.isFinite(T) || !Number.isFinite(RH)) return NaN;
+  const T_F = T*9/5+32;
+  const HI_F = -42.379 + 2.04901523*T_F + 10.14333127*RH - 0.22475541*T_F*RH - 0.00683783*T_F*T_F - 0.05481717*RH*RH + 0.00122874*T_F*T_F*RH + 0.00085282*T_F*RH*RH - 0.00000199*T_F*T_F*RH*RH;
+  return ((HI_F-32)*5/9);
+}
+
+/* ====== Polling logic ====== */
+async function pollOnce(){
+  if (useDemo) return;
+  if (!base || base.includes('ESP_IP_HERE')) {
+    statusEl.textContent = 'Set ESP IP and click Use';
+    return;
+  }
+  const url = base.replace(/\/+$/,'') + '/api/readings';
+  try{
+    const res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const j = await res.json();
+    appendLog(JSON.stringify(j));
+    renderPacket(j);
+    connInfo.textContent = 'Connected: ' + base;
+    statusEl.textContent = 'OK';
+  }catch(err){
+    connInfo.textContent = 'Error contacting ESP';
+    statusEl.textContent = 'Error: '+err.message;
+    appendLog('[ERR] '+err.message);
+  }
+}
+
+/* ====== Demo / file / paste fallback ====== */
+document.getElementById('simulateBtn').addEventListener('click', () => {
+  useDemo = !useDemo;
+  document.getElementById('simulateBtn').textContent = useDemo ? 'ðŸ§ª Demo ON' : 'ðŸ§ª Demo Data';
+  if (useDemo){
+    stopPolling();
+    window.demoTimer = setInterval(()=> {
+      const pkt = {
+        temperature_c: +(24 + Math.sin(Date.now()/30000)*6 + Math.random()).toFixed(1),
+        humidity_pct: Math.min(95, Math.max(20, Math.round(60 + Math.sin(Date.now()/25000)*20 + (Math.random()*6-3)))),
+        mq2: Math.round(350 + Math.random()*500),
+        mq7: Math.round(300 + Math.random()*550),
+        mq135: Math.round(280 + Math.random()*600)
+      };
+      appendLog(JSON.stringify(pkt));
+      renderPacket(pkt);
+    }, 1000);
+  } else {
+    if (window.demoTimer) clearInterval(window.demoTimer);
+    startPolling();
+  }
+});
+
+const uploadBtn = document.getElementById('uploadBtn');
+const fileInput = document.getElementById('fileInput');
+const pasteBtn = document.getElementById('pasteBtn');
+
+uploadBtn.addEventListener('click', ()=> fileInput.click());
+fileInput.addEventListener('change', async (e)=>{
+  const f = e.target.files?.[0];
+  if (!f) return;
+  const text = await f.text();
+  startReplay(text);
+});
+pasteBtn.addEventListener('click', async ()=>{
+  const text = prompt('Paste JSON lines or CSV (tempC,hum,mq2,mq7,mq135)'); if (text) startReplay(text);
+});
+
+let replayTimer = null;
+function startReplay(text){
+  stopReplay();
+  const lines = text.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+  if (!lines.length) return;
+  appendLog(`[REPLAY] ${lines.length} lines`);
+  let i = 0;
+  replayTimer = setInterval(()=>{
+    if (i >= lines.length) { stopReplay(); return; }
+    const l = lines[i++];
+    appendLog(l);
+    const pkt = parseLine(l);
+    if (pkt) renderPacket(pkt);
+  }, 1000);
+}
+function stopReplay(){ if (replayTimer){ clearInterval(replayTimer); replayTimer = null; } }
+
+/* parseLine supports JSON or CSV rows like "28.5,60,500,450,420" */
+function parseLine(line){
+  if (!line) return null;
+  try { if (line.trim()[0] === '{') return JSON.parse(line); } catch(e){}
+  const parts = line.split(/[,\t]/).map(s=>s.trim()).filter(Boolean);
+  if (parts.length >= 5){
+    const [a,b,c,d,e] = parts;
+    return { temperature_c: Number(a), humidity_pct: Number(b), mq2: Number(c), mq7: Number(d), mq135: Number(e) };
+  }
+  return null;
+}
+
+/* ====== Poll scheduler ====== */
+function startPolling(rateMs = 3000){
+  stopPolling();
+  pollTimer = setInterval(pollOnce, rateMs);
+  pollOnce();
+}
+function stopPolling(){ if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
+
+/* ====== UI bindings ====== */
+document.getElementById('useBtn').addEventListener('click', ()=> {
+  base = document.getElementById('espIp').value.trim();
+  if (!base) return;
+  statusEl.textContent = 'Using ' + base;
+  useDemo = false;
+  if (window.demoTimer) clearInterval(window.demoTimer);
+  startPolling(3000);
+});
+
+document.getElementById('espIp').addEventListener('keydown', (e)=> { if (e.key === 'Enter') document.getElementById('useBtn').click(); });
+
+/* ====== Init ====== */
+document.addEventListener('DOMContentLoaded', ()=> {
+  // if user left default, don't auto-poll
+  if (base && !base.includes('ESP_IP_HERE')) startPolling(3000);
+});
+</script>
+</body>
+</html>
